@@ -95,7 +95,7 @@ final class CodexUsageClient {
         request.setValue("Bearer \(credentials.tokens.access_token)", forHTTPHeaderField: "Authorization")
         request.setValue(credentials.tokens.account_id, forHTTPHeaderField: "ChatGPT-Account-ID")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("CodexLeft/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("QuotaLeft/1.1.1", forHTTPHeaderField: "User-Agent")
 
         let responseData: Data
         let response: URLResponse

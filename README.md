@@ -1,32 +1,53 @@
-# CodexLeft
+# QuotaLeft
 
-[中文说明](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · [GitHub](https://github.com/joinclear/QuotaLeft)
 
-A native macOS menu bar app showing your remaining **5-hour** and **weekly** Codex quota. Built with Swift and AppKit, with no third-party dependencies or Dock icon.
+A native macOS menu bar app showing your remaining **5-hour** and **weekly** quota for Codex and Gemini in Antigravity. Built with Swift and AppKit, with no third-party dependencies or Dock icon.
+
+## Version 1.1.1 (build 3)
+
+- Renamed CodexLeft to QuotaLeft, including the app bundle and build scripts.
+- Added Gemini quota from the running Antigravity app, with Codex-only, Gemini-only, and combined display options.
+- Combined both services into one menu bar item, separated by a single space, with separate quota and error details in the menu.
+- Preserved display preferences when upgrading from CodexLeft; existing QuotaLeft preferences take priority.
 
 ## Requirements
 
 - macOS 13 or later.
-- Codex signed in with a ChatGPT account.
+- For Codex: sign in with a ChatGPT account.
+- For Gemini: keep Antigravity running and signed in. No CLI installation is required.
 - Xcode Command Line Tools to build from source.
 
 ## Build and Run
 
 ```bash
 ./scripts/build.sh
-open build/CodexLeft.app
+open build/QuotaLeft.app
 ```
+
+When upgrading, quit the running CodexLeft or QuotaLeft app before opening the new build.
+
+## Verification
+
+```bash
+./scripts/test.sh
+```
+
+Tests use simulated data without reading credentials or making quota requests. Run them in a logged-in macOS desktop session because menu tests require the window server. The build script also verifies the app's ad hoc signature; it does not notarize the app.
 
 ## Usage
 
 Click “显示方式” (Display Mode) to switch modes. Your choice is saved. Menus are in Chinese.
 
+Use “显示服务” (Services) to show Codex only (default), Gemini only, or both. Both services share one menu bar item with a single space between them. Both preferences are saved automatically.
+
 ```text
 Quota only:          ⚡ 5h77% W80%
 Quota + reset times: ⚡ 5h77% 13:16 W80% 10/20
+Both services:      ⚡ 5h77% W80% ✦ 5h100% W100%
 ```
 
-Syncs on launch and every 60 seconds. Click “立即同步” (Sync Now) to refresh manually.
+Enabled services sync on launch and every 60 seconds. Click “立即同步” (Sync Now) to refresh the enabled services. Enabling a service syncs it immediately; changing the display mode does not make a request.
 
 Times use your local time zone; hover for full reset timestamps. Unavailable quota is shown as `--%`, with errors listed in the menu.
 
@@ -35,16 +56,20 @@ Times use your local time zone; hover for full reset timestamps. Unavailable quo
 Run from the project directory:
 
 ```bash
-pkill -x CodexLeft || true
-rm -rf build/CodexLeft.app
-defaults delete com.joinclear.codexleft 2>/dev/null || true
+pkill -x QuotaLeft || true
+rm -rf build/QuotaLeft.app
+defaults delete com.joinclear.quotaleft 2>/dev/null || true
 ```
 
 If you moved the app elsewhere, delete it from that location.
 
 ## Data and Privacy
 
-Reads existing credentials from `~/.codex/auth.json` without modifying it and queries only `https://chatgpt.com/backend-api/wham/usage`. Credentials and usage history are not saved; tokens and responses are not logged.
+Codex reads `~/.codex/auth.json` without modifying it and queries `https://chatgpt.com/backend-api/wham/usage`.
+
+Gemini queries Antigravity's local quota service using its running process and current local session. HTTPS is validated against the certificate bundled with Antigravity. The integration was verified with Antigravity 2.35.2; App updates may change this internal interface.
+
+Credentials and usage history are not saved; tokens and responses are not logged. A failed sync clears only the affected service's values.
 
 ## License
 
