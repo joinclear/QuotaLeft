@@ -106,7 +106,12 @@ final class AntigravityUsageClient {
         let output = try Self.run("/bin/ps", ["-axo", "pid=,comm="])
         let services = Self.services(in: output)
         guard !services.isEmpty else { throw AntigravityUsageError.notRunning }
-        guard services.count == 1, let service = services.first else {
+        // 辅助进程复用同一个可执行文件，仅主服务提供本地额度接口。
+        let mainServices = services.filter { service in
+            guard let command = try? Self.run("/bin/ps", ["-p", service.pid, "-o", "command="]) else { return false }
+            return Self.isMainService(in: command)
+        }
+        guard mainServices.count == 1, let service = mainServices.first else {
             throw AntigravityUsageError.connectionUnavailable
         }
 
@@ -193,6 +198,11 @@ final class AntigravityUsageClient {
         return expression.matches(in: output, range: NSRange(location: 0, length: text.length)).map {
             (text.substring(with: $0.range(at: 1)), URL(fileURLWithPath: text.substring(with: $0.range(at: 2))))
         }
+    }
+
+    static func isMainService(in command: String) -> Bool {
+        let arguments = command.split(whereSeparator: \.isWhitespace)
+        return arguments.contains("--standalone") && !arguments.contains("--as-user")
     }
 
     static func csrfToken(in output: String) -> String? {

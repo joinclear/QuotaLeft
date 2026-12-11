@@ -160,10 +160,20 @@ enum SmokeTests {
         precondition(AntigravityUsageClient.services(in: "123 /Applications/Antigravity.app/Contents/Resources/bin/language_server\n").first?.pid == "123")
         precondition(AntigravityUsageClient.services(in: "123 /Applications/Antigravity.app/Contents/Resources/bin/language_server\n 456 /Applications/Antigravity.app/Contents/Resources/bin/language_server\n").count == 2)
         precondition(AntigravityUsageClient.services(in: "456 /Applications/Other.app/Contents/Resources/bin/language_server\n").isEmpty)
+        precondition(AntigravityUsageClient.isMainService(in: "/Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --https_server_port 0"))
+        for command in [
+            "language_server --as-user",
+            "language_server --as-user --model mock-model",
+            "language_server --standalone --as-user",
+            "language_server --standalone-worker",
+            "language_server --model standalone"
+        ] {
+            precondition(!AntigravityUsageClient.isMainService(in: command))
+        }
         precondition(AntigravityUsageClient.csrfToken(in: "server OTHER=value ANTIGRAVITY_SERVER_CSRF_TOKEN=mock-token NEXT=value") == "mock-token")
         precondition(AntigravityUsageClient.csrfToken(in: "server OTHER=value") == nil)
         precondition(AntigravityUsageClient.ports(in: "p123\nn127.0.0.1:1234\nn*:1234\nn[::1]:5678\nn192.168.1.1:9999\nn*:70000\n") == [1234, 5678])
-        print("通过：Gemini 窗口标识、其他模型隔离、比例换算、缺失值、日期及本地服务发现")
+        print("通过：Gemini 窗口解析、本地主服务识别及辅助进程排除")
 
         let delegate = AppDelegate()
         precondition(delegate.displayMode == .quotaOnly && delegate.enabledServices == .codex)
