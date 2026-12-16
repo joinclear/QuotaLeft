@@ -173,7 +173,21 @@ enum SmokeTests {
         precondition(AntigravityUsageClient.csrfToken(in: "server OTHER=value ANTIGRAVITY_SERVER_CSRF_TOKEN=mock-token NEXT=value") == "mock-token")
         precondition(AntigravityUsageClient.csrfToken(in: "server OTHER=value") == nil)
         precondition(AntigravityUsageClient.ports(in: "p123\nn127.0.0.1:1234\nn*:1234\nn[::1]:5678\nn192.168.1.1:9999\nn*:70000\n") == [1234, 5678])
+        precondition(AntigravityUsageClient.httpPort(in: "language_server --standalone --http_server_port 0") == 0)
+        precondition(AntigravityUsageClient.httpPort(in: "language_server --standalone --http_server_port=1234") == 1234)
+        precondition(AntigravityUsageClient.httpPort(in: "language_server --standalone --https_server_port 0") == nil)
+        for argument in ["", "bad", "-1", "65536"] {
+            precondition(AntigravityUsageClient.httpPort(in: "language_server --http_server_port=\(argument)") == nil)
+        }
+        precondition(AntigravityUsageClient.httpPort(in: "language_server --http_server_port") == nil)
+        precondition(AntigravityUsageClient.ports(in: "p123\nn127.0.0.1:1234\nn*:3456\nn[::1]:5678\nn192.168.1.1:9999\n", loopbackOnly: true) == [1234])
+        let mismatch = Data("Client sent an HTTP request to an HTTPS server.\n".utf8)
+        precondition(AntigravityUsageClient.isHTTPSPortResponse(status: 400, data: mismatch))
+        precondition(!AntigravityUsageClient.isHTTPSPortResponse(status: 401, data: mismatch))
+        precondition(!AntigravityUsageClient.isHTTPSPortResponse(status: 400, data: Data(#"{"code":"invalid_argument"}"#.utf8)))
+        precondition(!AntigravityUsageClient.isHTTPSPortResponse(status: 403, data: Data("forbidden".utf8)))
         print("通过：Gemini 窗口解析、本地主服务识别及辅助进程排除")
+        print("通过：新版本机 HTTP 配置、端口归属范围、协议不匹配识别及旧版 HTTPS 默认路径")
 
         let delegate = AppDelegate()
         precondition(delegate.displayMode == .quotaOnly && delegate.enabledServices == .codex)

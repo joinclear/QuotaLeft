@@ -40,11 +40,11 @@ final class AntigravityUsageClient {
         let response: Summary
     }
 
-    // 只信任当前 App 自带的本地服务证书，不关闭 TLS 或主机名校验。
+    // 旧版 HTTPS 固定 App 自带证书；两种本机传输均禁止重定向。
     private final class LocalSessionDelegate: NSObject, URLSessionTaskDelegate {
-        let certificate: SecCertificate
+        let certificate: SecCertificate?
 
-        init(certificate: SecCertificate) {
+        init(certificate: SecCertificate?) {
             self.certificate = certificate
         }
 
@@ -55,6 +55,7 @@ final class AntigravityUsageClient {
         ) {
             guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
                   challenge.protectionSpace.host == "127.0.0.1",
+                  let certificate,
                   Self.isValidLocalCertificate(certificate),
                   let trust = challenge.protectionSpace.serverTrust else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
@@ -107,9 +108,10 @@ final class AntigravityUsageClient {
         let services = Self.services(in: output)
         guard !services.isEmpty else { throw AntigravityUsageError.notRunning }
         // 辅助进程复用同一个可执行文件，仅主服务提供本地额度接口。
-        let mainServices = services.filter { service in
-            guard let command = try? Self.run("/bin/ps", ["-p", service.pid, "-o", "command="]) else { return false }
-            return Self.isMainService(in: command)
+        let mainServices = services.compactMap { service -> (pid: String, appURL: URL, command: String)? in
+            guard let command = try? Self.run("/bin/ps", ["-ww", "-p", service.pid, "-o", "command="]),
+                  Self.isMainService(in: command) else { return nil }
+            return (service.pid, service.appURL, command)
         }
         guard mainServices.count == 1, let service = mainServices.first else {
             throw AntigravityUsageError.connectionUnavailable
@@ -121,9 +123,14 @@ final class AntigravityUsageClient {
             throw AntigravityUsageError.connectionUnavailable
         }
         let sockets = try Self.run("/usr/sbin/lsof", ["-nP", "-a", "-p", service.pid, "-iTCP", "-sTCP:LISTEN", "-Fn"])
-        let ports = Self.ports(in: sockets)
+        // 2.41 起 App 显式启用本机 HTTP；旧版保持原来的 HTTPS 证书固定。
+        let httpPort = Self.httpPort(in: service.command)
+        let ports = Self.ports(in: sockets, loopbackOnly: httpPort != nil).filter {
+            httpPort == nil || httpPort == 0 || httpPort == $0
+        }
         guard !ports.isEmpty else { throw AntigravityUsageError.connectionUnavailable }
-        let certificate = try Self.localCertificate(appURL: service.appURL)
+        let certificate = httpPort == nil ? try Self.localCertificate(appURL: service.appURL) : nil
+        let scheme = httpPort == nil ? "https" : "http"
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 5
         configuration.timeoutIntervalForResource = 8
@@ -135,10 +142,10 @@ final class AntigravityUsageClient {
         defer { session.invalidateAndCancel() }
 
         var timedOut = false
-        // 只查询已确认属于该进程的监听端口；认证头在证书校验通过后才会发送。
+        // 端口必须属于主服务；HTTP 额外要求只绑定在目标 127.0.0.1 地址。
         for port in ports {
             try Task.checkCancellation()
-            let url = URL(string: "https://127.0.0.1:\(port)/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary")!
+            let url = URL(string: "\(scheme)://127.0.0.1:\(port)/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary")!
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.httpBody = Data("{}".utf8)
@@ -157,6 +164,7 @@ final class AntigravityUsageClient {
             }
             guard let response = response as? HTTPURLResponse else { continue }
             if response.statusCode == 404 { continue }
+            if httpPort != nil, Self.isHTTPSPortResponse(status: response.statusCode, data: data) { continue }
             guard (200...299).contains(response.statusCode) else {
                 throw AntigravityUsageError.httpStatus(response.statusCode)
             }
@@ -205,6 +213,26 @@ final class AntigravityUsageClient {
         return arguments.contains("--standalone") && !arguments.contains("--as-user")
     }
 
+    static func httpPort(in command: String) -> Int? {
+        let arguments = command.split(whereSeparator: \.isWhitespace)
+        for (index, argument) in arguments.enumerated() {
+            let value: Substring
+            if argument == "--http_server_port", index + 1 < arguments.count {
+                value = arguments[index + 1]
+            } else if argument.hasPrefix("--http_server_port=") {
+                value = argument.dropFirst("--http_server_port=".count)
+            } else { continue }
+            guard let port = Int(value), (0...65535).contains(port) else { return nil }
+            return port
+        }
+        return nil
+    }
+
+    static func isHTTPSPortResponse(status: Int, data: Data) -> Bool {
+        status == 400 && String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            == "Client sent an HTTP request to an HTTPS server."
+    }
+
     static func csrfToken(in output: String) -> String? {
         let pattern = #"(?:^|\s)ANTIGRAVITY_SERVER_CSRF_TOKEN=([^\s]+)"#
         guard let expression = try? NSRegularExpression(pattern: pattern),
@@ -213,8 +241,8 @@ final class AntigravityUsageClient {
         return String(output[range])
     }
 
-    static func ports(in output: String) -> [Int] {
-        let prefixes = ["n127.0.0.1:", "n*:", "n[::1]:"]
+    static func ports(in output: String, loopbackOnly: Bool = false) -> [Int] {
+        let prefixes = loopbackOnly ? ["n127.0.0.1:"] : ["n127.0.0.1:", "n*:", "n[::1]:"]
         return Set(output.split(whereSeparator: \.isNewline).compactMap { line -> Int? in
             guard let prefix = prefixes.first(where: { line.hasPrefix($0) }),
                   let port = Int(line.dropFirst(prefix.count)), (1...65535).contains(port) else { return nil }

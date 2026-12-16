@@ -4,6 +4,10 @@
 
 原生 macOS 菜单栏工具，显示 Codex 和 Antigravity 中 Gemini 的 **5 小时剩余额度**和**一周剩余额度**。使用 Swift + AppKit，无第三方依赖，无 Dock 图标。
 
+## 版本 1.1.3（构建号 5）
+
+- 适配 Antigravity 2.41.1 的本机 HTTP 服务，保留旧版 HTTPS 证书固定校验。
+
 ## 版本 1.1.2（构建号 4）
 
 - 修复 Antigravity 存在多个辅助进程时无法读取 Gemini 额度的问题。
@@ -71,7 +75,7 @@ defaults delete com.joinclear.quotaleft 2>/dev/null || true
 
 Codex 只读 `~/.codex/auth.json`，向 `https://chatgpt.com/backend-api/wham/usage` 请求用量。
 
-Gemini 通过运行中的 Antigravity 进程及其当前本地会话查询额度服务，使用 App 自带证书校验 HTTPS。已验证 Antigravity 2.35.2 和 2.39.0，应用升级可能改变内部接口。
+Gemini 通过运行中的 Antigravity 进程及其当前本地会话查询额度服务。新版使用 App 明确启用、绑定在 `127.0.0.1` 的本机 HTTP 服务；旧版使用 App 自带证书校验 HTTPS。已验证 Antigravity 2.41.1，应用升级可能改变内部接口。
 
 不保存凭据或用量历史，不记录令牌或响应内容。同步失败只清空对应服务的额度。
 

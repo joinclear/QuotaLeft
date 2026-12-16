@@ -4,6 +4,10 @@
 
 A native macOS menu bar app showing your remaining **5-hour** and **weekly** quota for Codex and Gemini in Antigravity. Built with Swift and AppKit, with no third-party dependencies or Dock icon.
 
+## Version 1.1.3 (build 5)
+
+- Added compatibility with Antigravity 2.41.1's local HTTP service while preserving certificate-pinned HTTPS for older versions.
+
 ## Version 1.1.2 (build 4)
 
 - Fixed Gemini quota detection when Antigravity runs multiple helper processes.
@@ -71,7 +75,7 @@ If you moved the app elsewhere, delete it from that location.
 
 Codex reads `~/.codex/auth.json` without modifying it and queries `https://chatgpt.com/backend-api/wham/usage`.
 
-Gemini queries Antigravity's local quota service using its running process and current local session. HTTPS is validated against the certificate bundled with Antigravity. The integration was verified with Antigravity 2.35.2 and 2.39.0; App updates may change this internal interface.
+Gemini queries Antigravity's local quota service using its running process and current local session. Newer versions use the App's declared HTTP service bound to `127.0.0.1`; older versions use HTTPS validated against the bundled certificate. The integration was verified with Antigravity 2.41.1; App updates may change this internal interface.
 
 Credentials and usage history are not saved; tokens and responses are not logged. A failed sync clears only the affected service's values.
 
