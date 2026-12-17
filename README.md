@@ -2,7 +2,11 @@
 
 [中文说明](README.zh-CN.md) · [GitHub](https://github.com/joinclear/QuotaLeft)
 
-A native macOS menu bar app showing your remaining **5-hour** and **weekly** quota for Codex and Gemini in Antigravity. Built with Swift and AppKit, with no third-party dependencies or Dock icon.
+A native macOS menu bar app showing your remaining **5-hour** and **weekly** quota for Codex and Gemini in Antigravity. Built with Swift and AppKit, with no third-party libraries or Dock icon.
+
+## Version 1.1.4 (build 6)
+
+- Read Gemini quota through `agy usage --json`; the Antigravity desktop app can be closed.
 
 ## Version 1.1.3 (build 5)
 
@@ -23,7 +27,7 @@ A native macOS menu bar app showing your remaining **5-hour** and **weekly** quo
 
 - macOS 13 or later.
 - For Codex: sign in with a ChatGPT account.
-- For Gemini: keep Antigravity running and signed in. No CLI installation is required.
+- For Gemini: install Antigravity CLI 1.5.22 or later and sign in. The desktop app does not need to be running.
 - Xcode Command Line Tools to build from source.
 
 ## Build and Run
@@ -75,7 +79,7 @@ If you moved the app elsewhere, delete it from that location.
 
 Codex reads `~/.codex/auth.json` without modifying it and queries `https://chatgpt.com/backend-api/wham/usage`.
 
-Gemini queries Antigravity's local quota service using its running process and current local session. Newer versions use the App's declared HTTP service bound to `127.0.0.1`; older versions use HTTPS validated against the bundled certificate. The integration was verified with Antigravity 2.41.1; App updates may change this internal interface.
+Gemini runs `agy usage --json` and reads the CLI's structured quota response. Antigravity CLI 1.5.22 or later must be installed and signed in; the desktop app can be closed. This command is unavailable when signed in with a Gemini API key.
 
 Credentials and usage history are not saved; tokens and responses are not logged. A failed sync clears only the affected service's values.
 

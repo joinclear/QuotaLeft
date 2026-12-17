@@ -2,7 +2,11 @@
 
 [English](README.md) · [GitHub](https://github.com/joinclear/QuotaLeft)
 
-原生 macOS 菜单栏工具，显示 Codex 和 Antigravity 中 Gemini 的 **5 小时剩余额度**和**一周剩余额度**。使用 Swift + AppKit，无第三方依赖，无 Dock 图标。
+原生 macOS 菜单栏工具，显示 Codex 和 Antigravity 中 Gemini 的 **5 小时剩余额度**和**一周剩余额度**。使用 Swift + AppKit，无第三方库，无 Dock 图标。
+
+## 版本 1.1.4（构建号 6）
+
+- 改用 `agy usage --json` 读取 Gemini 额度；Antigravity 桌面 App 可以关闭。
 
 ## 版本 1.1.3（构建号 5）
 
@@ -23,7 +27,7 @@
 
 - macOS 13 或更高版本。
 - 使用 Codex：通过 ChatGPT 账号登录。
-- 使用 Gemini：保持 Antigravity 运行并登录，无需安装 CLI。
+- 使用 Gemini：安装 Antigravity CLI 1.5.22 或更高版本并登录；无需运行桌面 App。
 - 从源码构建需要 Xcode Command Line Tools。
 
 ## 构建与运行
@@ -75,7 +79,7 @@ defaults delete com.joinclear.quotaleft 2>/dev/null || true
 
 Codex 只读 `~/.codex/auth.json`，向 `https://chatgpt.com/backend-api/wham/usage` 请求用量。
 
-Gemini 通过运行中的 Antigravity 进程及其当前本地会话查询额度服务。新版使用 App 明确启用、绑定在 `127.0.0.1` 的本机 HTTP 服务；旧版使用 App 自带证书校验 HTTPS。已验证 Antigravity 2.41.1，应用升级可能改变内部接口。
+Gemini 通过 `agy usage --json` 读取 CLI 返回的结构化额度。需要安装 Antigravity CLI 1.5.22 或更高版本并登录；桌面 App 可以关闭。使用 Gemini API Key 登录时，此命令不可用。
 
 不保存凭据或用量历史，不记录令牌或响应内容。同步失败只清空对应服务的额度。
 

@@ -124,70 +124,40 @@ enum SmokeTests {
         print("通过：两种显示格式、跨日、本地重置时间、不推算额度")
 
         let geminiFixture = Data(#"""
-        {"response":{"groups":[
-          {"buckets":[
-            {"bucketId":"3p-weekly","remainingFraction":0.1},
-            {"bucketId":"3p-5h","remainingFraction":0.2}
+        {"status":"SUCCESS","command":{"data":{"groups":[
+          {"name":"Gemini Models","buckets":[
+            {"id":"gemini-weekly","remaining_fraction":0.8,"reset_time":"2026-10-20T01:00:00Z"},
+            {"id":"gemini-5h","remaining_fraction":0.77,"reset_time":"2026-10-15T05:16:00.123Z"}
           ]},
-          {"buckets":[
-            {"bucketId":"gemini-weekly","remainingFraction":0.8,"resetTime":"2026-10-20T01:00:00Z"},
-            {"bucketId":"gemini-5h","remainingFraction":0.77,"resetTime":"2026-10-15T05:16:00.123Z"}
+          {"name":"Claude and GPT models","buckets":[
+            {"id":"3p-weekly","remaining_fraction":0.1},
+            {"id":"3p-5h","remaining_fraction":0.2}
           ]}
-        ]}}
+        ]}}}
         """#.utf8)
         let gemini = try AntigravityUsageClient.parse(geminiFixture)
         precondition(gemini.fiveHour?.remainingPercent == 77 && gemini.weekly?.remainingPercent == 80)
         precondition(gemini.fiveHour?.resetAt?.timeIntervalSince1970 == 1_792_041_360.123)
         precondition(AppDelegate.statusTitle(gemini, mode: .quotaOnly, source: .gemini) == "✦ 5h77% W80%")
-        let missingGemini = try AntigravityUsageClient.parse(Data(#"{"response":{"groups":[{"buckets":[{"bucketId":"gemini-weekly","remainingFraction":0.8}]}]}}"#.utf8))
+        let missingGemini = try AntigravityUsageClient.parse(Data(#"{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{"id":"gemini-weekly","remaining_fraction":0.8}]}]}}}"#.utf8))
         precondition(AppDelegate.statusTitle(missingGemini, mode: .quotaOnly, source: .gemini) == "✦ 5h--% W80%")
         precondition(missingGemini.weekly?.resetAt == nil)
-        let missingFraction = try AntigravityUsageClient.parse(Data(#"{"response":{"groups":[{"buckets":[{"bucketId":"gemini-5h"}]}]}}"#.utf8))
+        let missingFraction = try AntigravityUsageClient.parse(Data(#"{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{"id":"gemini-5h"}]}]}}}"#.utf8))
         precondition(missingFraction.fiveHour?.remainingPercent == nil)
         for (fraction, expected) in [(-0.5, 0), (1.5, 100), (0.765, 77), (0, 0), (1, 100)] {
-            let data = Data("{\"response\":{\"groups\":[{\"buckets\":[{\"bucketId\":\"gemini-5h\",\"remainingFraction\":\(fraction)}]}]}}".utf8)
+            let data = Data("{\"status\":\"SUCCESS\",\"command\":{\"data\":{\"groups\":[{\"buckets\":[{\"id\":\"gemini-5h\",\"remaining_fraction\":\(fraction)}]}]}}}".utf8)
             let value = try AntigravityUsageClient.parse(data)
             precondition(value.fiveHour?.remainingPercent == expected)
         }
         do {
-            _ = try AntigravityUsageClient.parse(Data(#"{"response":{"groups":[{"buckets":[{"bucketId":"3p-5h","remainingFraction":1}]}]}}"#.utf8))
+            _ = try AntigravityUsageClient.parse(Data(#"{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{"id":"3p-5h","remaining_fraction":1}]}]}}}"#.utf8))
             preconditionFailure("不能拿其他模型额度替代 Gemini")
         } catch AntigravityUsageError.noWindows { }
         do {
-            _ = try AntigravityUsageClient.parse(Data("invalid".utf8))
-            preconditionFailure("应拒绝无效响应")
+            _ = try AntigravityUsageClient.parse(Data(#"{"status":"ERROR","command":{"data":{"groups":[]}}}"#.utf8))
+            preconditionFailure("应拒绝 CLI 错误状态")
         } catch AntigravityUsageError.invalidResponse { }
-        precondition(AntigravityUsageClient.services(in: "123 /Applications/Antigravity.app/Contents/Resources/bin/language_server\n").first?.pid == "123")
-        precondition(AntigravityUsageClient.services(in: "123 /Applications/Antigravity.app/Contents/Resources/bin/language_server\n 456 /Applications/Antigravity.app/Contents/Resources/bin/language_server\n").count == 2)
-        precondition(AntigravityUsageClient.services(in: "456 /Applications/Other.app/Contents/Resources/bin/language_server\n").isEmpty)
-        precondition(AntigravityUsageClient.isMainService(in: "/Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --https_server_port 0"))
-        for command in [
-            "language_server --as-user",
-            "language_server --as-user --model mock-model",
-            "language_server --standalone --as-user",
-            "language_server --standalone-worker",
-            "language_server --model standalone"
-        ] {
-            precondition(!AntigravityUsageClient.isMainService(in: command))
-        }
-        precondition(AntigravityUsageClient.csrfToken(in: "server OTHER=value ANTIGRAVITY_SERVER_CSRF_TOKEN=mock-token NEXT=value") == "mock-token")
-        precondition(AntigravityUsageClient.csrfToken(in: "server OTHER=value") == nil)
-        precondition(AntigravityUsageClient.ports(in: "p123\nn127.0.0.1:1234\nn*:1234\nn[::1]:5678\nn192.168.1.1:9999\nn*:70000\n") == [1234, 5678])
-        precondition(AntigravityUsageClient.httpPort(in: "language_server --standalone --http_server_port 0") == 0)
-        precondition(AntigravityUsageClient.httpPort(in: "language_server --standalone --http_server_port=1234") == 1234)
-        precondition(AntigravityUsageClient.httpPort(in: "language_server --standalone --https_server_port 0") == nil)
-        for argument in ["", "bad", "-1", "65536"] {
-            precondition(AntigravityUsageClient.httpPort(in: "language_server --http_server_port=\(argument)") == nil)
-        }
-        precondition(AntigravityUsageClient.httpPort(in: "language_server --http_server_port") == nil)
-        precondition(AntigravityUsageClient.ports(in: "p123\nn127.0.0.1:1234\nn*:3456\nn[::1]:5678\nn192.168.1.1:9999\n", loopbackOnly: true) == [1234])
-        let mismatch = Data("Client sent an HTTP request to an HTTPS server.\n".utf8)
-        precondition(AntigravityUsageClient.isHTTPSPortResponse(status: 400, data: mismatch))
-        precondition(!AntigravityUsageClient.isHTTPSPortResponse(status: 401, data: mismatch))
-        precondition(!AntigravityUsageClient.isHTTPSPortResponse(status: 400, data: Data(#"{"code":"invalid_argument"}"#.utf8)))
-        precondition(!AntigravityUsageClient.isHTTPSPortResponse(status: 403, data: Data("forbidden".utf8)))
-        print("通过：Gemini 窗口解析、本地主服务识别及辅助进程排除")
-        print("通过：新版本机 HTTP 配置、端口归属范围、协议不匹配识别及旧版 HTTPS 默认路径")
+        print("通过：agy JSON 中 Gemini 窗口解析、缺失额度和剩余比例限制")
 
         let delegate = AppDelegate()
         precondition(delegate.displayMode == .quotaOnly && delegate.enabledServices == .codex)
@@ -232,9 +202,9 @@ enum SmokeTests {
         precondition(delegate.isRefreshing.isEmpty)
         combinedMenu.item(withTag: 8)!.submenu!.performActionForItem(at: 0)
 
-        delegate.finishRefresh(.failure(AntigravityUsageError.notRunning), for: .gemini)
+        delegate.finishRefresh(.failure(AntigravityUsageError.cliNotFound), for: .gemini)
         precondition(button.title == "⚡ 5h77% W80% ✦ 5h--% W--%")
-        precondition(combinedMenu.item(withTag: 16)!.title == "请先启动并登录 Antigravity")
+        precondition(combinedMenu.item(withTag: 16)!.title == "未找到 Antigravity CLI（agy），请先安装并登录")
         precondition(combinedMenu.item(withTag: 6)!.isHidden)
         delegate.finishRefresh(.success(gemini), for: .gemini)
         delegate.finishRefresh(.failure(UsageError.timeout), for: .codex)
